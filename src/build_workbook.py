@@ -100,7 +100,8 @@ def main():
                "Gross profit (PKR)", "Gross margin %", "Gross sales (PKR)",
                "Returns (PKR)", "Returns rate %", "New customers",
                "Repeat customers", "Repeat rate %",
-               "Prior-year revenue (PKR)", "YoY revenue %", "MoM revenue %"]
+               "Prior-year revenue (PKR)", "YoY revenue %", "MoM revenue %",
+               "Prior-year orders"]
     ws.append(headers)
     style_header(ws, 1, len(headers))
     for i, k in enumerate(kpi):
@@ -122,6 +123,11 @@ def main():
         ws.cell(row=r, column=14, value=f"=IF(M{r}=0,\"\",(B{r}-M{r})/M{r})")
         ws.cell(row=r, column=15,
                value=None if i == 0 else f"=IF(B{r-1}=0,\"\",(B{r}-B{r-1})/B{r-1})")
+        # Prior-year orders: the Cover's "vs last year" cell for Orders
+        # must divide by THIS, not by prior-year revenue (column M).
+        # Dividing 117 orders by PKR 999,072 read as -100.0% for years.
+        ws.cell(row=r, column=16,
+               value=prior["2025-" + k["month"][5:]]["orders"])
         for c in (2, 5, 7, 8, 13):
             ws.cell(row=r, column=c).number_format = PKR_FMT
         ws.cell(row=r, column=4).number_format = PKR_FMT
@@ -146,7 +152,7 @@ def main():
     for c in range(1, len(headers) + 1):
         ws.cell(row=r, column=c).border = BOX
         ws.cell(row=r, column=c).fill = LIGHT_FILL
-    widths = [14, 18, 10, 18, 18, 13, 18, 15, 13, 14, 15, 12, 20, 12, 12]
+    widths = [14, 18, 10, 18, 18, 13, 18, 15, 13, 14, 15, 12, 20, 12, 12, 16]
     for i, w in enumerate(widths, start=1):
         ws.column_dimensions[get_column_letter(i)].width = w
     ws.freeze_panes = "A2"
@@ -368,7 +374,9 @@ def main():
             y.value = "='Monthly KPI'!N13"
             y.number_format = PCT_FMT
         elif label == "Orders":
-            y.value = "=IF('Monthly KPI'!M13=0,\"\",('Monthly KPI'!C13-'Monthly KPI'!M13)/'Monthly KPI'!M13)"
+            # Orders YoY divides orders by PRIOR-YEAR ORDERS (Monthly KPI
+            # column P), never by prior-year revenue (column M).
+            y.value = "=IF('Monthly KPI'!P13=0,\"\",('Monthly KPI'!C13-'Monthly KPI'!P13)/'Monthly KPI'!P13)"
             y.number_format = PCT_FMT
         else:
             y.value = "—"

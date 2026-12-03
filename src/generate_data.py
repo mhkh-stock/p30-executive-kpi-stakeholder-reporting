@@ -8,7 +8,7 @@ table, targets are the management plan set BEFORE the month's sales,
 and every KPI in the pack is recomputed from the loaded lines.
 
 Outputs (data/raw/):
-  daily_sales.csv     — one row per sale line, Jan–Dec 2026 (~2,500 lines)
+  daily_sales.csv     — one row per sale line, Jan–Dec 2026 (2,230 lines)
   monthly_targets.csv — the management plan: one target row per month
   monthly_prior_year.csv — 2025 monthly totals, so YoY is computed,
                         not typed (SAMPLE, same generator)

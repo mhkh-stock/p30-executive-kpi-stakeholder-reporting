@@ -1,7 +1,10 @@
 # Pinned to the exact versions that built this delivery (verified Nov 2026).
 openpyxl==3.1.2
 reportlab==5.0.1
-matplotlib==3.6.3
+# matplotlib 3.6.3 has no Python 3.12 wheel (a fresh clone cannot
+# pip-install it); 3.8.4 is the first 3.12-compatible pin and is
+# what rebuilt this delivery in a clean venv.
+matplotlib==3.8.4
 # Python 3.12. Data loading and KPIs are SQL + stdlib; openpyxl is used
 # only by the workbook build and its checks, reportlab + matplotlib
 # only by the report PDF and the preview charts.

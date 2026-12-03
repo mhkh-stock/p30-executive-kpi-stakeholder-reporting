@@ -101,8 +101,8 @@ or a customer — a missing month is shown as missing, not filled.
 | `src/build_charts.py` | The 4 preview charts (matplotlib renders) |
 | `src/build_workbook.py` | Builds the workbook: 5 sheets, live formulas |
 | `src/build_report.py` | Builds the one-page report PDF |
-| `src/checks.py` | Verification suite — 429 automated checks, all passing (incl. LibreOffice recalc) |
-| `requirements.txt` | Pinned: `openpyxl==3.1.2`, `reportlab==5.0.1`, `matplotlib==3.6.3` (Python 3.12) |
+| `src/checks.py` | Verification suite — 438 automated checks, all passing (incl. LibreOffice recalc) |
+| `requirements.txt` | Pinned: `openpyxl==3.1.2`, `reportlab==5.0.1`, `matplotlib==3.8.4` (Python 3.12) |
 
 ## How it fits together
 
@@ -148,8 +148,9 @@ data/raw/monthly_prior_year.csv (12) ──▶ stg_prior_year ──▶ monthly_
 | New customers | 35 | 32 | +9.4% | GREEN |
 | Repeat rate | 67.0% | — | — | — |
 
-December held, just short of target on every line — the amber
-month the pack is built to show honestly instead of rounding up.
+December held, just short of target on revenue, orders, margin
+and returns — only new customers beat the plan (35 vs 32) — the
+amber month the pack is built to show honestly instead of rounding up.
 
 ## Monthly revenue vs target
 
@@ -225,6 +226,10 @@ python3 src/build_workbook.py  # outputs/executive_kpi_pack_SAMPLE.xlsx
 python3 src/build_report.py    # outputs/executive_kpi_pack_SAMPLE.pdf (1 page)
 python3 src/checks.py          # verification suite — expect all passing
 ```
+
+`src/checks.py` recalculates the workbook in LibreOffice, so the
+full suite needs LibreOffice installed (`soffice` on PATH); without
+it the recalc section cannot run.
 
 To reuse it for a real client: put their daily sales export in
 place of the demo file (same column names, or update

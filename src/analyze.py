@@ -77,8 +77,12 @@ def main():
         f"{pack_g['revenue_mom_pct']:+.1f}% on November and "
         f"{pack_g['revenue_yoy_pct']:+.1f}% on December 2025. "
         f"The year ends {pack_v['revenue_rag'].lower()} on revenue: "
-        f"6 of 12 months beat target, 3 missed it by more than 5%, "
-        f"and 3 landed within 5% of target.",
+        f"{sum(1 for v in var.values() if v['revenue_rag'] == 'GREEN')} "
+        f"of 12 months beat target, "
+        f"{sum(1 for v in var.values() if v['revenue_rag'] == 'RED')} "
+        f"missed it by more than 5%, and "
+        f"{sum(1 for v in var.values() if v['revenue_rag'] == 'AMBER')} "
+        f"landed within 5% of target.",
         f"Margin was {pack['gross_margin_pct']:.1f}% against a "
         f"{pack_t['gross_margin_pct_target']:.1f}% target. The cap is "
         f"structural, not a bad month: {top_cat['category']} is "

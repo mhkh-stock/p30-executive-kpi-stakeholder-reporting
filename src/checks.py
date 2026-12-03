@@ -369,6 +369,15 @@ def main():
           isinstance(cov["B6"].value, str) and cov["B6"].value.startswith("="))
     check("workbook: Cover B16 (Jan trend) is a formula",
           isinstance(cov["B16"].value, str) and cov["B16"].value.startswith("="))
+    check("workbook: Monthly KPI P1 is the prior-year orders header",
+          mk["P1"].value == "Prior-year orders", str(mk["P1"].value))
+    check("workbook: Monthly KPI P13 is Dec prior-year orders (95)",
+          mk["P13"].value == 95, str(mk["P13"].value))
+    check("workbook: Cover F7 (orders vs last year) divides by "
+          "prior-year ORDERS (P13), not prior-year revenue (M13)",
+          isinstance(cov["F7"].value, str)
+          and "P13" in cov["F7"].value and "M13" not in cov["F7"].value,
+          str(cov["F7"].value))
     check("workbook: no post-2007 functions used (AGGREGATE/MINIFS/MAXIFS)",
           not any(isinstance(c.value, str)
                   and any(f in c.value.upper()
@@ -408,6 +417,10 @@ def main():
           str(mk2["N13"].value))
     check("recalc: Dec MoM %", close(mk2["O13"].value, -0.1152, 0.001),
           str(mk2["O13"].value))
+    check("recalc: Dec prior-year orders (Monthly KPI P13)",
+          mk2["P13"].value == 95, str(mk2["P13"].value))
+    check("recalc: Cover Dec orders vs last year is +23.16%",
+          close(cov2["F7"].value, 0.2316, 0.001), str(cov2["F7"].value))
     check("recalc: Jan MoM is blank (no previous month)",
           mk2["O2"].value in (None, ""))
     for i, month in enumerate([f"2026-{m:02d}" for m in range(1, 13)]):
@@ -510,6 +523,13 @@ def main():
           "1,234,359" in dax)
     check("powerbi: DAX verification table has the annual revenue",
           "13,486,543" in dax)
+    check("powerbi: DAX YoY measure re-keys the month to 2025 "
+          "(prior table keys months 2025-MM, not 2026-MM)",
+          'PriorMonthText = "2025-"' in dax)
+    check("powerbi: DAX Target Revenue carries the month via TREATAS "
+          "(a plain SUM would return the annual total in a month)",
+          "Target Revenue =" in dax
+          and "TREATAS" in dax.split("Target Revenue =")[1].split("```")[0])
     guide = (ROOT / "powerbi" / "build_guide.md").read_text()
     check("powerbi: build guide covers data, model, measures, pack",
           all(word in guide for word in
@@ -518,8 +538,12 @@ def main():
     # ================= 14. README + package note =================
     readme = (ROOT / "README.md").read_text()
     for needle in ("13,486,543", "1,234,359", "1,396,518", "929,233",
-                   "392 customers", "SAMPLE", "2,230 sale lines"):
+                   "392 customers", "SAMPLE", "2,230 sale lines",
+                   "only new customers beat the plan"):
         check(f"README: contains {needle!r}", needle in readme)
+    gen_doc = (ROOT / "src" / "generate_data.py").read_text()
+    check("generate_data: docstring states the real 2,230 lines",
+          "2,230 lines" in gen_doc)
     note = (ROOT / "PACKAGE-NOTE.md").read_text()
     for needle in ("$20", "$65", "$140", "monthly executive KPI pack"):
         check(f"PACKAGE-NOTE: contains {needle!r}", needle in note)
