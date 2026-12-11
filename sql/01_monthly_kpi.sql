@@ -12,7 +12,20 @@
 DROP TABLE IF EXISTS monthly_kpi;
 
 CREATE TABLE monthly_kpi AS
-WITH lines AS (
+WITH RECURSIVE calendar(month) AS (
+    -- every calendar month from the first to the last month covered by
+    -- the sales or the targets: a month with no sales is shown as
+    -- missing (is_missing = 1, zeros), never silently dropped
+    SELECT MIN(m) FROM (SELECT substr(sale_date, 1, 7) AS m FROM fact_sales
+                        UNION ALL SELECT month FROM monthly_targets)
+    UNION ALL
+    SELECT substr(date(month || '-01', '+1 month'), 1, 7)
+    FROM calendar
+    WHERE month < (SELECT MAX(m) FROM (
+        SELECT substr(sale_date, 1, 7) AS m FROM fact_sales
+        UNION ALL SELECT month FROM monthly_targets))
+),
+lines AS (
     SELECT
         substr(sale_date, 1, 7) AS month,
         order_id,
@@ -56,12 +69,13 @@ repeat_cust AS (
     GROUP BY l.month
 )
 SELECT
-    m.month,
-    m.orders,
-    ROUND(m.net_revenue_pkr, 2) AS net_revenue_pkr,
-    ROUND(m.gross_sales_pkr, 2) AS gross_sales_pkr,
-    ROUND(m.returns_pkr, 2) AS returns_pkr,
-    ROUND(m.gross_profit_pkr, 2) AS gross_profit_pkr,
+    cal.month,
+    CASE WHEN m.month IS NULL THEN 1 ELSE 0 END AS is_missing,
+    COALESCE(m.orders, 0) AS orders,
+    ROUND(COALESCE(m.net_revenue_pkr, 0), 2) AS net_revenue_pkr,
+    ROUND(COALESCE(m.gross_sales_pkr, 0), 2) AS gross_sales_pkr,
+    ROUND(COALESCE(m.returns_pkr, 0), 2) AS returns_pkr,
+    ROUND(COALESCE(m.gross_profit_pkr, 0), 2) AS gross_profit_pkr,
     ROUND(100.0 * m.gross_profit_pkr / NULLIF(m.net_revenue_pkr, 0), 2)
         AS gross_margin_pct,
     ROUND(100.0 * m.returns_pkr / NULLIF(m.gross_sales_pkr, 0), 2)
@@ -75,9 +89,10 @@ SELECT
           / NULLIF(COALESCE(n.new_customers, 0)
                    + COALESCE(r.repeat_customers, 0), 0), 2)
         AS repeat_rate_pct,
-    m.sale_lines,
-    m.returned_lines
-FROM month_agg m
-LEFT JOIN new_cust n ON n.month = m.month
-LEFT JOIN repeat_cust r ON r.month = m.month
-ORDER BY m.month;
+    COALESCE(m.sale_lines, 0) AS sale_lines,
+    COALESCE(m.returned_lines, 0) AS returned_lines
+FROM calendar cal
+LEFT JOIN month_agg m ON m.month = cal.month
+LEFT JOIN new_cust n ON n.month = cal.month
+LEFT JOIN repeat_cust r ON r.month = cal.month
+ORDER BY cal.month;

@@ -1,6 +1,6 @@
 """P30 — build the one-page monthly KPI pack PDF (reportlab).
 
-A single A4 page the owner can print or forward: December 2026 KPI
+A single A4 page the owner can print or forward: pack-month KPI
 cards with RAG vs target, the revenue-vs-target chart, the category
 mix, the narrative in plain words, and what needs attention. Every
 number comes from outputs/summary.json (which comes from the DB) —
@@ -9,6 +9,7 @@ nothing is typed here.
 Usage:  python3 src/build_report.py
 """
 import json
+import sys
 from pathlib import Path
 
 from reportlab.lib import colors
@@ -40,10 +41,21 @@ def money(n):
 
 
 def pct(x):
-    return f"{x:+.1f}%"
+    return "n/a" if x is None else f"{x:+.1f}%"
+
+
+MONTH_NAMES = {"01": "January", "02": "February", "03": "March",
+               "04": "April", "05": "May", "06": "June", "07": "July",
+               "08": "August", "09": "September", "10": "October",
+               "11": "November", "12": "December"}
 
 
 def main():
+    for f in ("outputs/summary.json", "outputs/revenue_vs_target.png",
+              "outputs/category_mix.png"):
+        if not (ROOT / f).exists():
+            print(f"FAIL  missing {f} — run analyze/charts first")
+            return 1
     s = json.loads((ROOT / "outputs" / "summary.json").read_text())
     pack = s["pack_month_kpi"]
     tgt = s["pack_month_target"]
@@ -141,17 +153,18 @@ def main():
         Paragraph(f"{s['pack_month_name']}  ·  What should I know this month, "
                   f"in one page?  ·  SAMPLE data — fictional retailer",
                   styles["sub"]),
-        Paragraph(f"December closed at {money(pack['net_revenue_pkr'])} "
+        Paragraph(f"{s['pack_month_name']} closed at {money(pack['net_revenue_pkr'])} "
                   f"({pct(var['revenue_variance_pct'])} vs target, "
                   f"{var['revenue_rag'].lower()}), "
-                  f"{gro['revenue_mom_pct']:+.1f}% on November and "
-                  f"{gro['revenue_yoy_pct']:+.1f}% on December 2025. "
-                  f"Year to date: {money(s['annual']['net_revenue_pkr'])} "
+                  f"{pct(gro['revenue_mom_pct'])} on the previous month and "
+                  f"{pct(gro['revenue_yoy_pct'])} on "
+                  f"{MONTH_NAMES[s['pack_month'][5:]]} {int(s['pack_month'][:4]) - 1}. "
+                  f"Period to date: {money(s['annual']['net_revenue_pkr'])} "
                   f"across {s['annual']['orders']:,} orders at "
                   f"{s['annual']['gross_margin_pct']:.1f}% gross margin.",
                   styles["body"]),
         kpi_table,
-        Paragraph("The year in one picture", styles["h"]),
+        Paragraph("The period in one picture", styles["h"]),
         charts,
         Paragraph("What happened — in plain words", styles["h"]),
     ]
@@ -160,10 +173,15 @@ def main():
     story.append(Paragraph("What needs attention", styles["h"]))
     for item in s["attention"][:4]:
         story.append(Paragraph("•  " + item, styles["body"]))
+    if len(s["attention"]) > 4:
+        story.append(Paragraph(
+            f"•  Plus {len(s['attention']) - 4} more item(s) in the "
+            f"workbook Cover.", styles["body"]))
     story.append(Spacer(1, 4 * mm))
     story.append(Paragraph(
-        "SAMPLE — NoorMart is fictional; the 2,230 sale lines, the targets and "
-        "the 2025 history are generated with seed 30. What is real is the "
+        f"SAMPLE — NoorMart is fictional; the {s['annual']['sale_lines']:,} "
+        "sale lines, the targets and the prior-year history are generated "
+        "with seed 30. What is real is the "
         "method: every number above is recomputed from the loaded lines "
         "(monthly_kpi in the SQLite database), and the same figures appear "
         "as live formulas in the Excel pack. RAG: GREEN beat target, AMBER "
@@ -175,9 +193,11 @@ def main():
                             topMargin=14 * mm, bottomMargin=12 * mm,
                             title="NoorMart — Executive KPI Pack (SAMPLE)",
                             author="Muhammad Hashir")
+    OUT.parent.mkdir(parents=True, exist_ok=True)
     doc.build(story)
     print(f"wrote {OUT.name}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -1,10 +1,12 @@
 {
   "project": "P30 \u2014 Executive KPI & Stakeholder Reporting Pack",
   "client_sample": "NoorMart \u2014 fictional retailer (SAMPLE data)",
-  "period": "January\u2013December 2026",
+  "period": "January 2026\u2013December 2026",
   "pack_month": "2026-12",
   "pack_month_name": "December 2026",
   "generated_from": "data/processed/noormart.db (seed 30, deterministic)",
+  "months_with_sales": 12,
+  "missing_months": [],
   "annual": {
     "net_revenue_pkr": 13486543.0,
     "gross_sales_pkr": 13983480.0,
@@ -121,6 +123,7 @@
   "monthly": [
     {
       "month": "2026-01",
+      "is_missing": 0,
       "orders": 99,
       "net_revenue_pkr": 950059.0,
       "gross_sales_pkr": 971601.0,
@@ -140,6 +143,7 @@
     },
     {
       "month": "2026-02",
+      "is_missing": 0,
       "orders": 99,
       "net_revenue_pkr": 968173.0,
       "gross_sales_pkr": 1009242.0,
@@ -159,6 +163,7 @@
     },
     {
       "month": "2026-03",
+      "is_missing": 0,
       "orders": 128,
       "net_revenue_pkr": 1396518.0,
       "gross_sales_pkr": 1482204.0,
@@ -178,6 +183,7 @@
     },
     {
       "month": "2026-04",
+      "is_missing": 0,
       "orders": 97,
       "net_revenue_pkr": 987906.0,
       "gross_sales_pkr": 1005007.0,
@@ -197,6 +203,7 @@
     },
     {
       "month": "2026-05",
+      "is_missing": 0,
       "orders": 108,
       "net_revenue_pkr": 1352203.0,
       "gross_sales_pkr": 1411637.0,
@@ -216,6 +223,7 @@
     },
     {
       "month": "2026-06",
+      "is_missing": 0,
       "orders": 80,
       "net_revenue_pkr": 929233.0,
       "gross_sales_pkr": 943181.0,
@@ -235,6 +243,7 @@
     },
     {
       "month": "2026-07",
+      "is_missing": 0,
       "orders": 94,
       "net_revenue_pkr": 1077984.0,
       "gross_sales_pkr": 1103830.0,
@@ -254,6 +263,7 @@
     },
     {
       "month": "2026-08",
+      "is_missing": 0,
       "orders": 104,
       "net_revenue_pkr": 1053108.0,
       "gross_sales_pkr": 1083777.0,
@@ -273,6 +283,7 @@
     },
     {
       "month": "2026-09",
+      "is_missing": 0,
       "orders": 117,
       "net_revenue_pkr": 943625.0,
       "gross_sales_pkr": 996752.0,
@@ -292,6 +303,7 @@
     },
     {
       "month": "2026-10",
+      "is_missing": 0,
       "orders": 130,
       "net_revenue_pkr": 1198346.0,
       "gross_sales_pkr": 1260771.0,
@@ -311,6 +323,7 @@
     },
     {
       "month": "2026-11",
+      "is_missing": 0,
       "orders": 148,
       "net_revenue_pkr": 1395029.0,
       "gross_sales_pkr": 1422013.0,
@@ -330,6 +343,7 @@
     },
     {
       "month": "2026-12",
+      "is_missing": 0,
       "orders": 117,
       "net_revenue_pkr": 1234359.0,
       "gross_sales_pkr": 1293465.0,
@@ -349,11 +363,11 @@
     }
   ],
   "narrative": [
-    "December 2026 closed at PKR 1,234,359 \u2014 1.8% below target (PKR 1,256,600), -11.5% on November and +23.6% on December 2025. The year ends amber on revenue: 6 of 12 months beat target, 3 missed it by more than 5%, and 3 landed within 5% of target.",
-    "Margin was 22.7% against a 23.5% target. The cap is structural, not a bad month: Electronics is 44% of revenue at 20% margin, so the blended margin cannot reach the old 26% plan \u2014 the 23.5% target reflects the mix the shop actually sells.",
-    "Returns ran at 4.6% in December (target 4.5%). The year's worst month was March 2026 at 5.8% \u2014 a handful of big-ticket Electronics returns, not a broad quality problem: only 10 of 227 lines came back.",
-    "Customers are sticking: 67% of December's active customers had bought before, up from 0% in January (a new shop has no repeat base yet) \u2014 and 35 new customers still joined in December, beating the 32 target.",
-    "Best month of the year was March 2026 at PKR 1,396,518; weakest was June 2026 at PKR 929,233 \u2014 a PKR 467,285 swing between the two, which is why the pack watches the monthly trend, not a single month."
+    "December 2026 closed at PKR 1,234,359 \u2014 1.8% below target (PKR 1,256,600), -11.5% on November and +23.6% on December 2025. Over the 12 months with sales, revenue was amber this month: 6 of 12 months beat target, 3 missed it by more than 5%, and 3 landed within 5% of target.",
+    "Margin was 22.7% against a 23.5% target. The cap is structural, not a bad month: Electronics is 44% of revenue at 20% margin, so the blended margin follows the mix the shop actually sells \u2014 the 23.5% target reflects that mix.",
+    "Returns ran at 4.6% in December (target 4.5%). The worst month was March 2026 at 5.8% \u2014 only 10 of 227 lines came back. Electronics was 76% of the returned value (2 of 10 lines).",
+    "Customers are sticking: 67% of December's active customers had bought before, up from 0% in January \u2014 and 35 new customers still joined in December, beating the 32 target.",
+    "Best month was March 2026 at PKR 1,396,518; weakest month with sales was June 2026 at PKR 929,233 \u2014 a PKR 467,285 swing between the two, which is why the pack watches the monthly trend, not a single month."
   ],
   "attention": [
     "March 2026: returns red \u2014 revenue +8.5% vs target, margin 23.7% vs 23.5%, returns 5.8%",
@@ -362,6 +376,6 @@
     "June 2026: revenue, orders, new customers red \u2014 revenue -7.9% vs target, margin 24.0% vs 23.5%, returns 1.5%",
     "July 2026: orders red \u2014 revenue +2.6% vs target, margin 22.6% vs 23.5%, returns 2.3%",
     "September 2026: revenue red \u2014 revenue -7.5% vs target, margin 24.2% vs 23.5%, returns 5.3%",
-    "Margin target: the 23.5% blended target already reflects the Electronics-heavy mix \u2014 raising margin means shifting mix (Clothing 36%, Beauty 34%) or renegotiating Electronics cost, not asking the shop to sell harder."
+    "Margin target: the 23.5% blended target already reflects the Electronics-heavy mix \u2014 raising margin means shifting mix (Clothing 36%, Beauty & Care 34%) or renegotiating Electronics cost, not asking the shop to sell harder."
   ]
 }

@@ -22,9 +22,9 @@ Power Query; both routes are in the build guide).
 ```
 dim_product  1 ──<  fact_sales  >── 1  dim_customer
 dim_date     1 ──<  fact_sales
-monthly_targets (month)  1 ──<  fact_sales (month)   — inactive, used by
-                                                       the vs-target measures
-                                                       via TREATAS
+monthly_targets — NOT related; vs-target measures join it by month
+                  key via TREATAS (an inactive relationship would do
+                  nothing the measures do not already do)
 monthly_prior_year — NOT related; YoY reads it by month key in DAX
 ```
 
@@ -39,8 +39,8 @@ relates on `fact_sales[sale_date]` for day-level filtering.
 | `order_id` | text | 1,321 distinct orders |
 | `sale_date` | date | Jan–Dec 2026 |
 | `month` | text (YYYY-MM) | join key to targets |
-| `customer_key` / `product_key` | integer | FKs |
-| `channel` | text | Store / Online |
+| `customer_id` / `product` | text | join keys to the dimensions (the SQLite build also carries integer keys) |
+| `channel` | text | as exported (sample: Store / Online) |
 | `qty` | integer | |
 | `unit_price_pkr` / `unit_cost_pkr` | decimal | |
 | `line_amount_pkr` | decimal | qty × unit_price |
@@ -49,6 +49,12 @@ relates on `fact_sales[sale_date]` for day-level filtering.
 
 ## Calculated columns (in the model, not in the source)
 
+The CSV route has no `month` or `gross_profit_pkr` column, so add
+both in Power Query (build guide step 1); the SQLite route already
+carries them.
+
+- `fact_sales[month] = FORMAT(fact_sales[sale_date], "yyyy-MM")`
+- `fact_sales[gross_profit_pkr] = (fact_sales[unit_price_pkr] - fact_sales[unit_cost_pkr]) * fact_sales[qty]`
 - `fact_sales[is_kept] = IF(fact_sales[returned] = 0, 1, 0)`
 - `fact_sales[net_amount] = IF(fact_sales[returned] = 0, fact_sales[line_amount_pkr], 0)`
 - `fact_sales[net_profit] = IF(fact_sales[returned] = 0, fact_sales[gross_profit_pkr], 0)`

@@ -82,6 +82,26 @@ def read_csv(name):
 
 
 def main():
+    # preflight: missing inputs/tools are clean FAILs, not tracebacks
+    missing = [f for f in ("data/raw/daily_sales.csv",
+                           "data/raw/monthly_targets.csv",
+                           "data/raw/monthly_prior_year.csv",
+                           "data/raw/data_manifest.json",
+                           "data/processed/noormart.db",
+                           "outputs/summary.json",
+                           "outputs/executive_kpi_pack_SAMPLE.xlsx",
+                           "outputs/executive_kpi_pack_SAMPLE.pdf",
+                           "README.md", "PACKAGE-NOTE.md",
+                           "powerbi/model.md", "powerbi/dax_measures.md",
+                           "powerbi/build_guide.md",
+                           "sql/02_growth.sql", "sql/03_target_variance.sql",
+                           "sql/04_category_mix.sql")
+               if not (ROOT / f).exists()]
+    for f in missing:
+        check(f"preflight: {f} exists", False, "missing")
+    if missing:
+        print(f"\n{CHECKS - len(FAILURES)}/{CHECKS} checks passed")
+        return 1
     # ================= 1. Files exist =================
     expected = [
         "README.md", "PACKAGE-NOTE.md", "requirements.txt", ".gitignore",
@@ -390,10 +410,17 @@ def main():
     if recalc_dir.exists():
         shutil.rmtree(recalc_dir)
     recalc_dir.mkdir()
+    if not shutil.which("soffice"):
+        check("libreoffice recalc ran", False, "soffice not on PATH")
+        print(f"\n{CHECKS - len(FAILURES)}/{CHECKS} checks passed")
+        return 1
     r = subprocess.run(["soffice", "--headless", "--calc", "--convert-to",
                         "xlsx", "--outdir", str(recalc_dir), str(XLSX)],
                        capture_output=True, text=True, timeout=180)
     check("libreoffice recalc ran", r.returncode == 0, r.stderr.strip()[:200])
+    if r.returncode != 0 or not (recalc_dir / XLSX.name).exists():
+        print(f"\n{CHECKS - len(FAILURES)}/{CHECKS} checks passed")
+        return 1
     wb2 = load_workbook(recalc_dir / XLSX.name, data_only=True)
     mk2, tg2, cm2, cov2 = (wb2["Monthly KPI"], wb2["Targets"],
                            wb2["Category Mix"], wb2["Cover"])
@@ -472,7 +499,11 @@ def main():
     check("pdf: exists and is over 20 KB",
           PDF.exists() and PDF.stat().st_size > 20_000,
           f"{PDF.stat().st_size} bytes" if PDF.exists() else "missing")
-    r = subprocess.run(["pdfinfo", str(PDF)], capture_output=True, text=True)
+    r = (subprocess.run(["pdfinfo", str(PDF)], capture_output=True, text=True)
+         if shutil.which("pdfinfo") else None)
+    if r is None:
+        check("pdf: exactly 1 page", False, "pdfinfo not on PATH")
+        r = type("R", (), {"stdout": ""})()
     pages = [ln for ln in r.stdout.splitlines() if ln.startswith("Pages:")]
     check("pdf: exactly 1 page", pages and pages[0].strip() == "Pages:           1",
           str(pages))
@@ -523,9 +554,19 @@ def main():
           "1,234,359" in dax)
     check("powerbi: DAX verification table has the annual revenue",
           "13,486,543" in dax)
-    check("powerbi: DAX YoY measure re-keys the month to 2025 "
-          "(prior table keys months 2025-MM, not 2026-MM)",
-          'PriorMonthText = "2025-"' in dax)
+    check("powerbi: DAX YoY derives the prior year (no typed 2025)",
+          'VALUE ( LEFT ( CurrentMonthText, 4 ) ) - 1' in dax
+          and '"2025-"' not in dax)
+    check("powerbi: DAX New Customers works for the year total "
+          "(VALUES, not SELECTEDVALUE)",
+          "IN VALUES ( dim_date[month] )" in dax)
+    check("powerbi: DAX Repeat Rate compares first-order month",
+          'FORMAT ( MIN ( dim_customer[first_order_date] ), "yyyy-MM" )'
+          in dax)
+    check("powerbi: DAX target measures for every card",
+          all(m in dax for m in ("Target Orders =", "Target Margin % =",
+                                 "Target Returns % =",
+                                 "Target New Customers =")))
     check("powerbi: DAX Target Revenue carries the month via TREATAS "
           "(a plain SUM would return the annual total in a month)",
           "Target Revenue =" in dax
@@ -535,11 +576,38 @@ def main():
           all(word in guide for word in
               ("Get the data", "Model it", "measures", "one-page pack")))
 
+    # ---- regression: generated outputs follow the data ----
+    src_text = {name: (ROOT / "src" / name).read_text()
+                for name in ("load_data.py", "analyze.py",
+                             "build_charts.py", "build_workbook.py",
+                             "build_report.py")}
+    check("regression: load derives margin, no typed category list",
+          "WHEN 'Groceries'" not in src_text["load_data.py"])
+    check("regression: analyze has no typed pack month",
+          'PACK_MONTH = "2026-12"' not in src_text["analyze.py"])
+    check("regression: workbook has no typed category list",
+          "CATEGORIES = [" not in src_text["build_workbook.py"])
+    check("regression: charts have no typed margin target/centre",
+          "axhline(23.5" not in src_text["build_charts.py"]
+          and "PKR 13.5M" not in src_text["build_charts.py"])
+    growth_sql = (ROOT / "sql" / "02_growth.sql").read_text()
+    check("regression: growth SQL derives prior year",
+          "'2025-'" not in growth_sql)
+    check("summary: period and pack month derived",
+          s["period"] == "January 2026–December 2026"
+          and s["pack_month"] == "2026-12"
+          and s["missing_months"] == [])
+    check("workbook: Category Mix headers are the 5 data categories",
+          [cm.cell(row=1, column=c).value for c in range(2, 7)]
+          == ["Electronics (PKR)", "Home & Kitchen (PKR)",
+              "Groceries (PKR)", "Clothing (PKR)",
+              "Beauty & Care (PKR)"])
+
     # ================= 14. README + package note =================
     readme = (ROOT / "README.md").read_text()
     for needle in ("13,486,543", "1,234,359", "1,396,518", "929,233",
                    "392 customers", "SAMPLE", "2,230 sale lines",
-                   "only new customers beat the plan"):
+                   "only new customers beat the plan", "−0.05%"):
         check(f"README: contains {needle!r}", needle in readme)
     gen_doc = (ROOT / "src" / "generate_data.py").read_text()
     check("generate_data: docstring states the real 2,230 lines",

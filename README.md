@@ -68,7 +68,7 @@ retailer, one year only. A real pack has its own products, its own
 targets and its own returns pattern; the scripts take the client's
 files as inputs, but the RAG thresholds here are the set this
 sample was built to show. The pack never invents a sale, a target
-or a customer — a missing month is shown as missing, not filled.
+or a customer — a missing month is shown as missing (no sales), not filled.
 
 ## What is inside
 
@@ -101,7 +101,7 @@ or a customer — a missing month is shown as missing, not filled.
 | `src/build_charts.py` | The 4 preview charts (matplotlib renders) |
 | `src/build_workbook.py` | Builds the workbook: 5 sheets, live formulas |
 | `src/build_report.py` | Builds the one-page report PDF |
-| `src/checks.py` | Verification suite — 438 automated checks, all passing (incl. LibreOffice recalc) |
+| `src/checks.py` | Verification suite — 449 automated checks, all passing (incl. LibreOffice recalc) |
 | `requirements.txt` | Pinned: `openpyxl==3.1.2`, `reportlab==5.0.1`, `matplotlib==3.8.4` (Python 3.12) |
 
 ## How it fits together
@@ -168,7 +168,7 @@ amber month the pack is built to show honestly instead of rounding up.
 | October | 1,198,346 | 1,153,600 | +3.9% | GREEN |
 | November | 1,395,029 | 1,318,400 | +5.8% | GREEN |
 | December | 1,234,359 | 1,256,600 | −1.8% | AMBER |
-| **2026 total** | **13,486,543** | **13,493,000** | **−0.0%** | — |
+| **2026 total** | **13,486,543** | **13,493,000** | **−0.05%** | — |
 
 ## Category mix (annual)
 
@@ -206,13 +206,17 @@ every month.
 
 The headline numbers exist in four forms: the sale-line CSVs, the
 SQL database, the workbook's formulas, and the report PDF (plus a
-fifth, the DAX measures). `src/checks.py` recomputes all of them
-from the raw files independently and compares them — a mistake in
-any one shows up as a failure — including an independent
-re-implementation of the monthly KPIs and the RAG rules that must
-reproduce the database row for row. The workbook's formulas were
-also recalculated in LibreOffice: every total matches the recompute
-exactly, with zero error values.
+fifth, the DAX measures). `src/checks.py` recomputes the KPIs from
+the raw files independently and compares them with the database,
+the summary and the workbook — a mistake in any one shows up as a
+failure — including an independent re-implementation of the
+monthly KPIs and the RAG rules that must reproduce the database
+row for row. The workbook's formulas were also recalculated in
+LibreOffice: every total matches the recompute exactly, with zero
+error values. The PDF is checked for existence and one page, and
+the DAX is verified by reading it against the model (no .pbix is
+shipped, by design) — those two are not machine-proved the same
+way, and the pack says so plainly.
 
 ## Reproduce it (2 minutes)
 
@@ -232,10 +236,15 @@ full suite needs LibreOffice installed (`soffice` on PATH); without
 it the recalc section cannot run.
 
 To reuse it for a real client: put their daily sales export in
-place of the demo file (same column names, or update
-`data/schema.sql` to their names), set their targets in
-`monthly_targets.csv`, and re-run steps 2–7 — the pack, the
-workbook and the PDF rebuild themselves from the new lines, and
-the 12 DAX measures in `powerbi/dax_measures.md` stay with the
-client for the Power BI build. The `.db` file is never committed;
-it rebuilds from the scripts.
+place of the demo file (same column names), set their targets in
+`monthly_targets.csv` (one row for every month in the sales range)
+and their prior-year totals in `monthly_prior_year.csv`, then
+re-run `load_data.py`, `analyze.py`, `build_charts.py`,
+`build_workbook.py` and `build_report.py` — the pack month is the
+latest month with sales, categories and months come from the data,
+and the workbook and PDF rebuild themselves from the new lines.
+(`generate_data.py` and `checks.py` are the SAMPLE's own generator
+and regression suite — do not run them on client data.) The 12 DAX
+measures in `powerbi/dax_measures.md` stay with the client for the
+Power BI build. The `.db` file is never committed; it rebuilds
+from the scripts.

@@ -20,7 +20,7 @@ themselves on the next month's sales.
 **Honest note (in the repo, stated plainly):** this is a sample
 delivery on synthetic data — a fictional retailer, 2,230 sale
 lines, 1,321 orders, 392 customers, Jan–Dec 2026, annual net
-revenue PKR 13,486,543 at 23.5% gross margin. The skill and the
+revenue PKR 13,486,543 at 23.49% gross margin. The skill and the
 method are real, the business is not. The pack never invents a
 sale, a target or a customer — a missing month is shown as
 missing, not filled — and the margin target is set from the mix

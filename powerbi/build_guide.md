@@ -10,20 +10,27 @@ theirs, not a black box.
 1. **Get Data → Text/CSV** → `data/raw/daily_sales.csv`.
    In Power Query: set `sale_date` to Date, `qty` to Whole Number,
    `unit_price_pkr` / `unit_cost_pkr` / `line_amount_pkr` to Decimal,
-   `returned` to Whole Number. Name the query `fact_sales`.
+   `returned` to Whole Number. Add two custom columns the measures
+   need: `month` = `Date.ToText([sale_date], "yyyy-MM")` and
+   `gross_profit_pkr` =
+   `([unit_price_pkr] - [unit_cost_pkr]) * [qty]`.
+   Name the query `fact_sales`.
 2. **Get Data → Text/CSV** → `data/raw/monthly_targets.csv`.
    Set the target columns to Decimal / Whole Number as named.
    Name it `monthly_targets`.
 3. **Get Data → Text/CSV** → `data/raw/monthly_prior_year.csv`.
    Name it `monthly_prior_year`.
 4. **Reference `fact_sales`** twice to make the dimensions:
-   - `dim_product`: keep `product`, `category`; remove duplicates;
-     add `margin_pct` by category (Groceries 0.16, Electronics 0.20,
-     Home & Kitchen 0.28, Clothing 0.36, Beauty & Care 0.34).
+   - `dim_product`: keep `product`, `category`; remove duplicates.
+     If you want a margin column, derive it from the lines
+     (1 − total cost ÷ total price per product) — never type a
+     per-category list, or a client's new category gets no margin.
    - `dim_customer`: group by `customer_id`, take the minimum
      `sale_date` as `first_order_date` and minimum `order_id` as
      `first_order_id`.
-5. **Date table** — in Power Query, blank query:
+5. **Date table** — in Power Query, blank query covering the
+   sales range (sample: 2026; for a client, their first to last
+   sale month, whole months so PREVIOUSMONTH works):
    `= List.Dates(#date(2026,1,1), 365, #duration(1,0,0,0))`,
    convert to table, rename column `date`, add `month` =
    `Date.ToText([date], "yyyy-MM")` and `month_name` =
@@ -60,11 +67,14 @@ One page, portrait, the same layout as `outputs/…_SAMPLE.pdf`:
 
 1. **KPI cards (top):** seven cards — Net revenue, Orders, Avg order
    value, Gross margin %, Returns rate %, New customers, Repeat
-   rate %. Each card: the measure, the target (from
-   `monthly_targets`), and the RAG colour from the `Revenue RAG`
-   logic (green ≥ target, amber within 5%, red below). Use a
-   **Card** visual with a background conditional-format rule on
-   the variance measure.
+   rate %. Each card: the measure, its target measure (`Target
+   Revenue`, `Target Orders`, `Target Margin %`, `Target Returns
+   %`, `Target New Customers` — never a raw column from
+   `monthly_targets`, which would sum the whole year into one
+   month), and the RAG colour (green ≥ target, amber within 5%,
+   red below; `Revenue RAG` is written out in the measures file,
+   copy the pattern for the others). Use a **Card** visual with a
+   background conditional-format rule on the variance measure.
 2. **Revenue vs target (middle left):** clustered column chart,
    `dim_date[month_name]` on the axis, `Total Revenue` as columns,
    `Target Revenue` as a line. Colour the columns by the RAG rule

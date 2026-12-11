@@ -1,9 +1,9 @@
 """P30 — build the Executive KPI Pack workbook (openpyxl, live formulas).
 
 Sheets:
-  Cover         — the one-page pack for December 2026: KPI cards with
-                  RAG vs target, 12-month trend, narrative, attention
-  Monthly KPI   — 12 months; values from the DB, derived columns as
+  Cover         — the one-page pack for the pack month: KPI cards with
+                  RAG vs target, monthly trend, narrative, attention
+  Monthly KPI   — one row per calendar month; values from the DB, derived columns as
                   LIVE formulas (AOV, margin %, returns %, repeat %,
                   MoM %, YoY %)
   Category Mix  — monthly net revenue by category + total + share %
@@ -18,6 +18,7 @@ Usage:  python3 src/build_workbook.py
 """
 import json
 import math
+import sys
 import sqlite3
 from pathlib import Path
 
@@ -51,8 +52,6 @@ PCT2_FMT = '0.00%'
 MONTH_NAMES = {"01": "Jan", "02": "Feb", "03": "Mar", "04": "Apr",
                "05": "May", "06": "Jun", "07": "Jul", "08": "Aug",
                "09": "Sep", "10": "Oct", "11": "Nov", "12": "Dec"}
-CATEGORIES = ["Electronics", "Home & Kitchen", "Groceries",
-              "Clothing", "Beauty & Care"]
 
 
 def rag_rules(ws, cell_range):
@@ -78,6 +77,12 @@ def style_header(ws, row, ncols):
 
 
 def main():
+    if not DB.exists():
+        print("FAIL  database missing — run src/load_data.py first")
+        return 1
+    if not (ROOT / "outputs" / "summary.json").exists():
+        print("FAIL  outputs/summary.json missing — run src/analyze.py first")
+        return 1
     conn = sqlite3.connect(DB)
     conn.row_factory = sqlite3.Row
     kpi = [dict(r) for r in conn.execute(
@@ -90,6 +95,25 @@ def main():
         "SELECT * FROM category_monthly ORDER BY month, net_revenue_pkr DESC")]
     conn.close()
     summary = json.loads((ROOT / "outputs" / "summary.json").read_text())
+    if not kpi:
+        print("FAIL  monthly_kpi is empty — re-run src/load_data.py")
+        return 1
+    targets_by_month = {t["month"]: t for t in targets}
+    # categories in annual-revenue order, from the data — a client's
+    # new category gets its own columns, never dropped
+    cat_totals = {}
+    for c in cat:
+        cat_totals[c["category"]] = (cat_totals.get(c["category"], 0)
+                                     + c["net_revenue_pkr"])
+    categories = sorted(cat_totals, key=lambda c: -cat_totals[c])
+    n = len(kpi)
+    last = n + 1          # last month row on Monthly KPI / Targets
+    total_row = n + 2
+    pack_idx = [k["month"] for k in kpi].index(summary["pack_month"])
+    pack_row = pack_idx + 2
+    period_label = (kpi[0]["month"][:4] if kpi[0]["month"][:4]
+                    == kpi[-1]["month"][:4]
+                    else f"{kpi[0]['month']} to {kpi[-1]['month']}")
 
     wb = Workbook()
 
@@ -107,7 +131,8 @@ def main():
     for i, k in enumerate(kpi):
         r = i + 2
         ws.cell(row=r, column=1,
-               value=f"{MONTH_NAMES[k['month'][5:]]} {k['month'][:4]}")
+               value=f"{MONTH_NAMES[k['month'][5:]]} {k['month'][:4]}"
+                     + (" (no sales)" if k["is_missing"] else ""))
         ws.cell(row=r, column=2, value=k["net_revenue_pkr"])
         ws.cell(row=r, column=3, value=k["orders"])
         ws.cell(row=r, column=4, value=f"=IF(C{r}=0,\"\",B{r}/C{r})")
@@ -119,15 +144,16 @@ def main():
         ws.cell(row=r, column=10, value=k["new_customers"])
         ws.cell(row=r, column=11, value=k["repeat_customers"])
         ws.cell(row=r, column=12, value=f"=IF((J{r}+K{r})=0,\"\",K{r}/(J{r}+K{r}))")
-        ws.cell(row=r, column=13, value=prior["2025-" + k["month"][5:]]["revenue_pkr"])
-        ws.cell(row=r, column=14, value=f"=IF(M{r}=0,\"\",(B{r}-M{r})/M{r})")
+        py = prior.get(f"{int(k['month'][:4]) - 1:04d}-{k['month'][5:]}")
+        ws.cell(row=r, column=13, value=py["revenue_pkr"] if py else None)
+        ws.cell(row=r, column=14, value=f"=IF(OR(M{r}=\"\",M{r}=0),\"\",(B{r}-M{r})/M{r})")
         ws.cell(row=r, column=15,
                value=None if i == 0 else f"=IF(B{r-1}=0,\"\",(B{r}-B{r-1})/B{r-1})")
         # Prior-year orders: the Cover's "vs last year" cell for Orders
         # must divide by THIS, not by prior-year revenue (column M).
         # Dividing 117 orders by PKR 999,072 read as -100.0% for years.
         ws.cell(row=r, column=16,
-               value=prior["2025-" + k["month"][5:]]["orders"])
+               value=py["orders"] if py else None)
         for c in (2, 5, 7, 8, 13):
             ws.cell(row=r, column=c).number_format = PKR_FMT
         ws.cell(row=r, column=4).number_format = PKR_FMT
@@ -136,19 +162,18 @@ def main():
         for c in range(1, len(headers) + 1):
             ws.cell(row=r, column=c).border = BOX
             ws.cell(row=r, column=c).font = BODY_FONT
-    # annual total row
-    r = 14
-    ws.cell(row=r, column=1, value="2026 TOTAL").font = Font(bold=True, size=11)
-    for c, f in ((2, "=SUM(B2:B13)"), (3, "=SUM(C2:C13)"),
-                 (5, "=SUM(E2:E13)"), (7, "=SUM(G2:G13)"),
-                 (8, "=SUM(H2:H13)"), (10, "=SUM(J2:J13)"),
-                 (13, "=SUM(M2:M13)")):
+    # total row, after the last month whatever the period length
+    r = total_row
+    ws.cell(row=r, column=1, value=f"{period_label} TOTAL").font = Font(bold=True, size=11)
+    for c, col in ((2, "B"), (3, "C"), (5, "E"), (7, "G"),
+                   (8, "H"), (10, "J"), (13, "M"), (16, "P")):
+        f = f"=SUM({col}2:{col}{last})"
         ws.cell(row=r, column=c, value=f).font = Font(bold=True, size=11)
         ws.cell(row=r, column=c).number_format = PKR_FMT
-    ws.cell(row=r, column=4, value="=IF(C14=0,\"\",B14/C14)").number_format = PKR_FMT
-    ws.cell(row=r, column=6, value="=IF(B14=0,\"\",E14/B14)").number_format = PCT_FMT
-    ws.cell(row=r, column=9, value="=IF(G14=0,\"\",H14/G14)").number_format = PCT_FMT
-    ws.cell(row=r, column=14, value="=IF(M14=0,\"\",(B14-M14)/M14)").number_format = PCT_FMT
+    ws.cell(row=r, column=4, value=f"=IF(C{r}=0,\"\",B{r}/C{r})").number_format = PKR_FMT
+    ws.cell(row=r, column=6, value=f"=IF(B{r}=0,\"\",E{r}/B{r})").number_format = PCT_FMT
+    ws.cell(row=r, column=9, value=f"=IF(G{r}=0,\"\",H{r}/G{r})").number_format = PCT_FMT
+    ws.cell(row=r, column=14, value=f"=IF(M{r}=0,\"\",(B{r}-M{r})/M{r})").number_format = PCT_FMT
     for c in range(1, len(headers) + 1):
         ws.cell(row=r, column=c).border = BOX
         ws.cell(row=r, column=c).fill = LIGHT_FILL
@@ -172,42 +197,44 @@ def main():
                 "New customers variance %", "New customers RAG"]
     wt.append(theaders)
     style_header(wt, 1, len(theaders))
-    for i, t in enumerate(targets):
+    for i, k in enumerate(kpi):
         r = i + 2
-        k = kpi[i]
+        t = targets_by_month.get(k["month"])
         wt.cell(row=r, column=1,
-               value=f"{MONTH_NAMES[t['month'][5:]]} {t['month'][:4]}")
-        wt.cell(row=r, column=2, value=t["revenue_target_pkr"])
-        wt.cell(row=r, column=3, value=t["orders_target"])
-        wt.cell(row=r, column=4, value=t["gross_margin_pct_target"] / 100)
-        wt.cell(row=r, column=5, value=t["returns_rate_pct_target"] / 100)
-        wt.cell(row=r, column=6, value=t["new_customers_target"])
+               value=f"{MONTH_NAMES[k['month'][5:]]} {k['month'][:4]}"
+                     + (" (no sales)" if k["is_missing"] else ""))
+        if t:
+            wt.cell(row=r, column=2, value=t["revenue_target_pkr"])
+            wt.cell(row=r, column=3, value=t["orders_target"])
+            wt.cell(row=r, column=4, value=t["gross_margin_pct_target"] / 100)
+            wt.cell(row=r, column=5, value=t["returns_rate_pct_target"] / 100)
+            wt.cell(row=r, column=6, value=t["new_customers_target"])
         # variance + RAG, all live formulas on the Monthly KPI sheet
         wt.cell(row=r, column=7,
                value=f"=IF(B{r}=0,\"\",('Monthly KPI'!B{r}-B{r})/B{r})")
         wt.cell(row=r, column=8, value=(
-            f"=IF('Monthly KPI'!B{r}>=B{r},\"GREEN\","
-            f"IF('Monthly KPI'!B{r}>=0.95*B{r},\"AMBER\",\"RED\"))"))
+            f"=IF(B{r}=\"\",\"NO TARGET\",IF('Monthly KPI'!B{r}>=B{r},\"GREEN\","
+            f"IF('Monthly KPI'!B{r}>=0.95*B{r},\"AMBER\",\"RED\")))"))
         wt.cell(row=r, column=9,
                value=f"=IF(C{r}=0,\"\",('Monthly KPI'!C{r}-C{r})/C{r})")
         wt.cell(row=r, column=10, value=(
-            f"=IF('Monthly KPI'!C{r}>=C{r},\"GREEN\","
-            f"IF('Monthly KPI'!C{r}>=0.95*C{r},\"AMBER\",\"RED\"))"))
+            f"=IF(C{r}=\"\",\"NO TARGET\",IF('Monthly KPI'!C{r}>=C{r},\"GREEN\","
+            f"IF('Monthly KPI'!C{r}>=0.95*C{r},\"AMBER\",\"RED\")))"))
         wt.cell(row=r, column=11,
                value=f"=('Monthly KPI'!F{r}-D{r})*100")
         wt.cell(row=r, column=12, value=(
-            f"=IF('Monthly KPI'!F{r}>=D{r},\"GREEN\","
-            f"IF('Monthly KPI'!F{r}>=D{r}-0.02,\"AMBER\",\"RED\"))"))
+            f"=IF(D{r}=\"\",\"NO TARGET\",IF('Monthly KPI'!F{r}>=D{r},\"GREEN\","
+            f"IF('Monthly KPI'!F{r}>=D{r}-0.02,\"AMBER\",\"RED\")))"))
         wt.cell(row=r, column=13,
                value=f"=('Monthly KPI'!I{r}-E{r})*100")
         wt.cell(row=r, column=14, value=(
-            f"=IF('Monthly KPI'!I{r}<=E{r},\"GREEN\","
-            f"IF('Monthly KPI'!I{r}<=E{r}+0.01,\"AMBER\",\"RED\"))"))
+            f"=IF(E{r}=\"\",\"NO TARGET\",IF('Monthly KPI'!I{r}<=E{r},\"GREEN\","
+            f"IF('Monthly KPI'!I{r}<=E{r}+0.01,\"AMBER\",\"RED\")))"))
         wt.cell(row=r, column=15,
                value=f"=IF(F{r}=0,\"\",('Monthly KPI'!J{r}-F{r})/F{r})")
         wt.cell(row=r, column=16, value=(
-            f"=IF('Monthly KPI'!J{r}>=F{r},\"GREEN\","
-            f"IF('Monthly KPI'!J{r}>=0.8*F{r},\"AMBER\",\"RED\"))"))
+            f"=IF(F{r}=\"\",\"NO TARGET\",IF('Monthly KPI'!J{r}>=F{r},\"GREEN\","
+            f"IF('Monthly KPI'!J{r}>=0.8*F{r},\"AMBER\",\"RED\")))"))
         for c in (2,):
             wt.cell(row=r, column=c).number_format = PKR_FMT
         for c in (4, 5, 7, 9, 15):
@@ -217,11 +244,11 @@ def main():
         for c in range(1, len(theaders) + 1):
             wt.cell(row=r, column=c).border = BOX
             wt.cell(row=r, column=c).font = BODY_FONT
-    rag_rules(wt, "H2:H13")
-    rag_rules(wt, "J2:J13")
-    rag_rules(wt, "L2:L13")
-    rag_rules(wt, "N2:N13")
-    rag_rules(wt, "P2:P13")
+    rag_rules(wt, f"H2:H{last}")
+    rag_rules(wt, f"J2:J{last}")
+    rag_rules(wt, f"L2:L{last}")
+    rag_rules(wt, f"N2:N{last}")
+    rag_rules(wt, f"P2:P{last}")
     for i, w in enumerate(
             [14, 18, 13, 13, 14, 17, 15, 12, 15, 12, 15, 12, 15, 12, 17, 15],
             start=1):
@@ -234,8 +261,8 @@ def main():
 
     # ================= Category Mix =================
     wc = wb.create_sheet("Category Mix")
-    cheaders = ["Month"] + [f"{c} (PKR)" for c in CATEGORIES] + \
-        ["Total (PKR)"] + [f"{c} share" for c in CATEGORIES]
+    cheaders = ["Month"] + [f"{c} (PKR)" for c in categories] + \
+        ["Total (PKR)"] + [f"{c} share" for c in categories]
     wc.append(cheaders)
     style_header(wc, 1, len(cheaders))
     cat_map = {(c["month"], c["category"]): c["net_revenue_pkr"] for c in cat}
@@ -243,39 +270,46 @@ def main():
         r = i + 2
         wc.cell(row=r, column=1,
                value=f"{MONTH_NAMES[k['month'][5:]]} {k['month'][:4]}")
-        for j, cname in enumerate(CATEGORIES):
+        for j, cname in enumerate(categories):
             wc.cell(row=r, column=2 + j,
                    value=cat_map.get((k["month"], cname), 0))
-        wc.cell(row=r, column=7, value=f"=SUM(B{r}:F{r})")
-        for j in range(5):
+        total_col = 2 + len(categories)
+        total_letter = get_column_letter(total_col)
+        wc.cell(row=r, column=total_col,
+                value=f"=SUM(B{r}:{get_column_letter(1 + len(categories))}{r})")
+        for j in range(len(categories)):
             col = get_column_letter(2 + j)
-            wc.cell(row=r, column=8 + j,
-                   value=f"=IF($G{r}=0,\"\",{col}{r}/$G{r})")
+            wc.cell(row=r, column=total_col + 1 + j,
+                   value=f"=IF(${total_letter}{r}=0,\"\",{col}{r}/${total_letter}{r})")
         for c in range(1, len(cheaders) + 1):
             cell = wc.cell(row=r, column=c)
             cell.border = BOX
             cell.font = BODY_FONT
-            if 2 <= c <= 7:
+            if 2 <= c <= total_col:
                 cell.number_format = PKR_FMT
-            if c >= 8:
+            if c > total_col:
                 cell.number_format = PCT_FMT
-    r = 14
-    wc.cell(row=r, column=1, value="2026 TOTAL").font = Font(bold=True, size=11)
-    for j in range(5):
+    r = total_row
+    wc.cell(row=r, column=1, value=f"{period_label} TOTAL").font = Font(bold=True, size=11)
+    total_col = 2 + len(categories)
+    total_letter = get_column_letter(total_col)
+    for j in range(len(categories)):
         col = get_column_letter(2 + j)
-        wc.cell(row=r, column=2 + j, value=f"=SUM({col}2:{col}13)")
-        wc.cell(row=r, column=8 + j, value=f"=IF($G14=0,\"\",{col}14/$G14)")
-    wc.cell(row=r, column=7, value="=SUM(G2:G13)")
+        wc.cell(row=r, column=2 + j, value=f"=SUM({col}2:{col}{last})")
+        wc.cell(row=r, column=total_col + 1 + j,
+                value=f"=IF(${total_letter}{r}=0,\"\",{col}{r}/${total_letter}{r})")
+    wc.cell(row=r, column=total_col, value=f"=SUM({total_letter}2:{total_letter}{last})")
     for c in range(1, len(cheaders) + 1):
         cell = wc.cell(row=r, column=c)
         cell.border = BOX
         cell.fill = LIGHT_FILL
         cell.font = Font(bold=True, size=11)
-        if 2 <= c <= 7:
+        if 2 <= c <= total_col:
             cell.number_format = PKR_FMT
-        if c >= 8:
+        if c > total_col:
             cell.number_format = PCT_FMT
-    for i, w in enumerate([14] + [18] * 5 + [18] + [13] * 5, start=1):
+    for i, w in enumerate([14] + [18] * len(categories) + [18]
+                          + [13] * len(categories), start=1):
         wc.column_dimensions[get_column_letter(i)].width = w
     wc.freeze_panes = "A2"
     wc.sheet_properties.pageSetUpPr.fitToPage = True
@@ -298,29 +332,29 @@ def main():
     cov["A1"] = "NoorMart — Executive KPI Pack"
     cov["A1"].font = TITLE_FONT
     cov.merge_cells("A2:F2")
-    cov["A2"] = ("December 2026  ·  What should I know this month, in one page?  ·  "
-                 "SAMPLE data — fictional retailer, seed 30")
+    cov["A2"] = (f"{summary['pack_month_name']}  ·  What should I know this "
+                 "month, in one page?  ·  SAMPLE data — fictional retailer, seed 30")
     cov["A2"].font = SUB_FONT
     cov.merge_cells("A3:F3")
     cov["A3"] = ("Net revenue = gross sales − returns  ·  RAG: GREEN beat target, "
                  "AMBER within 5% (2 pts margin / 1 pt returns), RED missed by more")
     cov["A3"].font = SMALL_FONT
 
-    # KPI cards: rows 5-12, Dec is row 13 on Monthly KPI / Targets
+    # KPI cards: rows 5-12, pack month is pack_row on Monthly KPI / Targets
     cov.merge_cells("A4:F4")
-    cov["A4"] = "DECEMBER 2026 — THE MONTH AT A GLANCE"
+    cov["A4"] = f"{summary['pack_month_name'].upper()} — THE MONTH AT A GLANCE"
     cov["A4"].font = Font(color="FFFFFF", bold=True, size=11)
     cov["A4"].fill = NAVY_FILL
     cov["A4"].alignment = Alignment(horizontal="left", vertical="center")
     cards = [
         # (label, actual ref, target ref, kind, variance kind)
-        ("Net revenue (PKR)", "'Monthly KPI'!B13", "'Targets'!B13", "PKR", "rel"),
-        ("Orders", "'Monthly KPI'!C13", "'Targets'!C13", "num", "rel"),
-        ("Avg order value (PKR)", "'Monthly KPI'!D13", None, "PKR", None),
-        ("Gross margin %", "'Monthly KPI'!F13", "'Targets'!D13", "pct", "pts"),
-        ("Returns rate %", "'Monthly KPI'!I13", "'Targets'!E13", "pct", "pts"),
-        ("New customers", "'Monthly KPI'!J13", "'Targets'!F13", "num", "rel"),
-        ("Repeat rate %", "'Monthly KPI'!L13", None, "pct", None),
+        ("Net revenue (PKR)", f"'Monthly KPI'!B{pack_row}", f"'Targets'!B{pack_row}", "PKR", "rel"),
+        ("Orders", f"'Monthly KPI'!C{pack_row}", f"'Targets'!C{pack_row}", "num", "rel"),
+        ("Avg order value (PKR)", f"'Monthly KPI'!D{pack_row}", None, "PKR", None),
+        ("Gross margin %", f"'Monthly KPI'!F{pack_row}", f"'Targets'!D{pack_row}", "pct", "pts"),
+        ("Returns rate %", f"'Monthly KPI'!I{pack_row}", f"'Targets'!E{pack_row}", "pct", "pts"),
+        ("New customers", f"'Monthly KPI'!J{pack_row}", f"'Targets'!F{pack_row}", "num", "rel"),
+        ("Repeat rate %", f"'Monthly KPI'!L{pack_row}", None, "pct", None),
     ]
     cov_headers = ["KPI", "This month", "Target", "Variance", "RAG", "vs last year"]
     for j, h in enumerate(cov_headers, start=1):
@@ -358,7 +392,7 @@ def main():
             v.border = BOX
             v.font = BODY_FONT
             rag_col = rag_rows[label]
-            g = cov.cell(row=r, column=5, value=f"='Targets'!{rag_col}13")
+            g = cov.cell(row=r, column=5, value=f"='Targets'!{rag_col}{pack_row}")
             g.border = BOX
             g.font = Font(bold=True, size=11)
             g.alignment = Alignment(horizontal="center")
@@ -371,12 +405,15 @@ def main():
         y.border = BOX
         y.font = BODY_FONT
         if label == "Net revenue (PKR)":
-            y.value = "='Monthly KPI'!N13"
+            y.value = f"='Monthly KPI'!N{pack_row}"
             y.number_format = PCT_FMT
         elif label == "Orders":
             # Orders YoY divides orders by PRIOR-YEAR ORDERS (Monthly KPI
             # column P), never by prior-year revenue (column M).
-            y.value = "=IF('Monthly KPI'!P13=0,\"\",('Monthly KPI'!C13-'Monthly KPI'!P13)/'Monthly KPI'!P13)"
+            y.value = (f"=IF(OR('Monthly KPI'!P{pack_row}=\"\","
+                       f"'Monthly KPI'!P{pack_row}=0),\"\","
+                       f"('Monthly KPI'!C{pack_row}-'Monthly KPI'!P{pack_row})"
+                       f"/'Monthly KPI'!P{pack_row})")
             y.number_format = PCT_FMT
         else:
             y.value = "—"
@@ -386,7 +423,7 @@ def main():
     # Trend table: rows 14-27
     tr = 14
     cov.merge_cells(f"A{tr}:F{tr}")
-    cov.cell(row=tr, column=1, value="2026 TREND — REVENUE VS TARGET").font = \
+    cov.cell(row=tr, column=1, value=f"{period_label} TREND — REVENUE VS TARGET").font = \
         Font(color="FFFFFF", bold=True, size=11)
     cov.cell(row=tr, column=1).fill = NAVY_FILL
     tr += 1
@@ -397,7 +434,7 @@ def main():
         c.font = HEAD_FONT
         c.alignment = Alignment(horizontal="center", vertical="center")
         c.border = BOX
-    for i in range(12):
+    for i in range(n):
         r = tr + 1 + i
         src = i + 2  # row on Monthly KPI / Targets
         cov.cell(row=r, column=1, value=f"='Monthly KPI'!A{src}").border = BOX
@@ -422,10 +459,10 @@ def main():
         m.number_format = PCT_FMT
         m.border = BOX
         m.font = BODY_FONT
-    rag_rules(cov, f"E{tr+1}:E{tr+12}")
+    rag_rules(cov, f"E{tr+1}:E{tr+n}")
 
     # Narrative + attention
-    nr = tr + 14
+    nr = tr + n + 2
     cov.merge_cells(f"A{nr}:F{nr}")
     cov.cell(row=nr, column=1, value="WHAT HAPPENED — IN PLAIN WORDS").font = \
         Font(color="FFFFFF", bold=True, size=11)
@@ -454,8 +491,9 @@ def main():
     nr += 1
     cov.merge_cells(f"A{nr}:F{nr}")
     cov.cell(row=nr, column=1, value=(
-        "SAMPLE — NoorMart is fictional; the 2,230 sale lines, the targets and the "
-        "2025 history are generated with seed 30. What is real is the method: every "
+        f"SAMPLE — NoorMart is fictional; the {summary['annual']['sale_lines']:,} "
+        "sale lines, the targets and the prior-year history are generated with "
+        "seed 30. What is real is the method: every "
         "number above is a live formula on the Monthly KPI, Targets and Category Mix "
         "sheets, recomputed from the loaded lines. Annual net revenue "
         f"PKR {summary['annual']['net_revenue_pkr']:,.0f} · "
@@ -479,34 +517,34 @@ def main():
         ("data/raw/daily_sales.csv", "order_id",
          "Order number, ORD-YYYYMMDD-nnnn. One order = 1–3 lines."),
         ("data/raw/daily_sales.csv", "sale_date",
-         "Date of the sale, ISO YYYY-MM-DD, Jan–Dec 2026."),
+         f"Date of the sale, ISO YYYY-MM-DD ({summary['period']})."),
         ("data/raw/daily_sales.csv", "customer_id",
-         "Customer code, CUST-nnn (700-customer pool)."),
+         "Customer code as exported (sample: CUST-nnn)."),
         ("data/raw/daily_sales.csv", "customer_type",
          "new = the customer's first order; repeat = any later order."),
-        ("data/raw/daily_sales.csv", "channel", "Store or Online."),
+        ("data/raw/daily_sales.csv", "channel", "Channel as exported (sample: Store or Online)."),
         ("data/raw/daily_sales.csv", "product / category",
-         "25 products in 5 categories (see Category Mix)."),
+         f"Products in {len(categories)} categories in this pack: " + ", ".join(categories) + "."),
         ("data/raw/daily_sales.csv", "qty / unit_price_pkr",
          "Quantity and selling price per unit."),
         ("data/raw/daily_sales.csv", "unit_cost_pkr",
-         "Cost per unit = price × (1 − category margin)."),
+         "Cost per unit as exported; realised margin = 1 − cost ÷ price."),
         ("data/raw/daily_sales.csv", "line_amount_pkr",
          "qty × unit_price — the line's gross value."),
         ("data/raw/daily_sales.csv", "returned",
          "1 = the line was returned in full; 0 = kept."),
         ("data/raw/monthly_targets.csv", "revenue_target_pkr",
-         "Management plan × 1.03 — set before the year's sales."),
+         "Management plan for the month (sample: plan × 1.03)."),
         ("data/raw/monthly_targets.csv", "orders_target",
-         "Plan × 1.03 ÷ expected net basket (PKR 10,500)."),
+         "Orders plan for the month (sample: plan × 1.03 ÷ PKR 10,500)."),
         ("data/raw/monthly_targets.csv", "gross_margin_pct_target",
-         "23.5% — the blended margin the category mix yields."),
+         f"{summary['pack_month_target']['gross_margin_pct_target']:.1f}% in the pack month — set from the mix."),
         ("data/raw/monthly_targets.csv", "returns_rate_pct_target",
-         "4.5% of gross sales returned."),
+         f"{summary['pack_month_target']['returns_rate_pct_target']:.1f}% of gross sales returned (pack month)."),
         ("data/raw/monthly_targets.csv", "new_customers_target",
-         "32 new customers a month."),
+         f"{summary['pack_month_target']['new_customers_target']} new customers in the pack month."),
         ("data/raw/monthly_prior_year.csv", "revenue_pkr / orders",
-         "2025 monthly totals, so YoY is computed, not typed."),
+         "Prior-year monthly totals, so YoY is computed, not typed."),
         ("KPI — net revenue", "monthly_kpi.net_revenue_pkr",
          "Gross sales − returns. Returned lines earn nothing."),
         ("KPI — gross profit / margin %", "monthly_kpi",
@@ -549,9 +587,11 @@ def main():
         wd.row_dimensions[r].height = 30 if r > 3 else 18
         r += 1
 
+    OUT.parent.mkdir(parents=True, exist_ok=True)
     wb.save(OUT)
     print(f"wrote {OUT.name} — sheets: {wb.sheetnames}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

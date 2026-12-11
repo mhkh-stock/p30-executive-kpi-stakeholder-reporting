@@ -60,7 +60,7 @@ CREATE TABLE dim_product (
     product_name    TEXT NOT NULL UNIQUE,
     category        TEXT NOT NULL,
     base_price_pkr  REAL NOT NULL,
-    margin_pct      REAL NOT NULL          -- category margin, e.g. 0.16
+    margin_pct      REAL NOT NULL          -- realised margin from the lines: 1 - cost/price
 );
 
 CREATE TABLE dim_customer (
@@ -77,7 +77,7 @@ CREATE TABLE fact_sales (
     month           TEXT NOT NULL,         -- YYYY-MM
     customer_key    INTEGER NOT NULL REFERENCES dim_customer(customer_key),
     product_key     INTEGER NOT NULL REFERENCES dim_product(product_key),
-    channel         TEXT NOT NULL,         -- Store / Online
+    channel         TEXT NOT NULL,         -- as exported (sample: Store / Online)
     qty             INTEGER NOT NULL,
     unit_price_pkr  REAL NOT NULL,
     unit_cost_pkr   REAL NOT NULL,
